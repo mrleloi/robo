@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.spec.json",
+  "compilerOptions": {
+    "baseUrl": "..",
+    "paths": {
+      "@core/*": ["src/core/*"],
+      "@infrastructure/*": ["src/infrastructure/*"],
+      "@persistence/*": ["src/infrastructure/persistence/*"],
+      "@presentation/*": ["src/presentation/*"],
+      "@shared/*": ["src/shared/*"],
+      "src/*": ["src/*"]
+    }
+  }
+}

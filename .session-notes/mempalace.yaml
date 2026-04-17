@@ -1,0 +1,8 @@
+wing: robo
+rooms:
+- name: sessions
+  description: Claude Code session checkpoints
+  keywords:
+  - session
+  - checkpoint
+  - sonarqube

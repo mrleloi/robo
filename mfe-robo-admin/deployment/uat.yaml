@@ -1,0 +1,25 @@
+namespace: uobrobo-uat
+
+istio:
+  internal:
+    create: true
+    credentialName: star-aws001nonprod-uobkayhian-com
+    # domain: aws001.uobkayhian.com # for prod internal services (no exposure to internet)
+    domain: aws001nonprod.uobkayhian.com
+    subDomain: mfe-robo-admin
+    selector: webhost
+  external:
+    create: false
+    subDomain: mfe-robo-admin
+deployment:
+  main:
+    environment: -uat
+    image: 'image-registry.openshift-image-registry.svc:5000/uobrobo-uat/mfe-robo-admin:1.4.5-uat'
+
+configmaps:
+  - name: mfe-robo-admin-env
+    create: true
+    data:
+      .env: |-
+        ENV=uat
+        VITE_API_BASE_URL=https://ms-robo-admin.aws001nonprod.uobkayhian.com

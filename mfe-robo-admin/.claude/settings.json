@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{ printf '### CLAUDE.md\\n\\n'; cat CLAUDE.md; printf '\\n\\n### .agents/skills/master-plan/SKILL.md\\n\\n'; cat .agents/skills/master-plan/SKILL.md; } | jq -Rs '{hookSpecificOutput: {hookEventName: \"SessionStart\", additionalContext: .}}'",
+            "statusMessage": "Loading CLAUDE.md + master-plan skill"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,113 @@
+# Optional. If nothing provided, deafults to Release.Name
+namePrefix: ""
+
+application: ms-robo-web
+
+# Global annotations that should be added to all k8s objects
+# 'uobkh.com.sg/owner: cicd' will be set globally by default
+annotations: {}
+
+# Global defaults for resource labels.
+labels: {}
+
+# image pull secrets for all containers
+imagePullSecrets: []
+
+# Forcefully redeploy if set to 'true'.
+# This will be overwritten by 'checksum' annotation in CICD even if it is set to 'false'
+# 'checksum' annotation is decprecated in future CICD templates
+alwaysRedeploy: true
+
+# number of replicas for a replicaSet. Default to 1 if not specified
+replicas: 1
+
+# default to Rolling Update if not provided
+deploymentStartegy: RollingUpdate
+
+# Global 'env' context.
+# The environments declared here will be copied to all containers (init, sidecars and main)
+env:
+  TZ: Asia/Singapore
+
+# 'envFrom' root context.
+# The environments declared here will be copied to all containers (init, sidecars and main)
+envFrom: []
+
+# Istio service mesh
+# Internal and external VirtualServices and Gateways are created based on the configs below
+istio:
+  enabled: true
+
+# deployment object defintiion
+deployment:
+  create: true
+  main:
+    restartPolicy: Always
+    ports:
+      - name: http
+        containerPort: 3001
+        protocol: TCP
+    resources:
+      limits:
+        cpu: 400m
+        memory: 512Mi
+      requests:
+        cpu: 200m
+        memory: 256Mi
+    volumeMounts:
+      - name: ms-robo-web-env
+        mountPath: /app/.env
+        subPath: .env
+        readOnly: true
+
+# service object definitions
+service:
+  - name: ms-robo-web # The first service in the list will be automatically assigned to istio
+    create: true
+    type: ClusterIP
+    port: 3001
+
+# cron job object definition
+cronJob:
+  create: false
+
+secrets: []
+
+# [KEEP] uat.yml / prod.yml will define the configmap data for ".env"
+configmaps: []
+
+volumes:
+  - name: ms-robo-web-env
+    configMap:
+      name: ms-robo-web-env
+      items:
+        - key: .env
+          path: .env
+
+# Multiple service accounts configuration
+serviceAccounts: {}
+
+autoscaling:
+  enabled: false
+
+containerSecurityContext: {}
+
+podSecurityContext: {}
+
+nodeSelector:
+  workload: compute
+
+tolerations: []
+
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/instance
+                operator: In
+                values:
+                  - ms-robo-web
+          topologyKey: topology.kubernetes.io/zone

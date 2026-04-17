@@ -1,0 +1,67 @@
+
+UOBKH
+Functional Specification
+Robo Advisory
+
+
+
+Solution Summary
+The Robo Advisory Solution provides a web portal for users to submit questionnaires and withdrawal requests, and a CMS for UOBKH internal users to view responses, holdings, positions, and withdrawal requests, with training and documentation provided.
+Overview
+System Architecture
+
+
+The Robo Advisory Solution provided by Nifi consists of two main components deployed on the AWS ROSA environment:
+Robo Advisory Web
+Submit a questionnaire form.
+Submit withdrawal requests.
+View their holdings and position details
+
+Robo Advisory CMS
+View questionnaire and export them as Excel files.
+Access to customers’ holdings and position details.
+Displays all withdrawal requests submitted by customers.
+Supports a digitized client approval process for selected accounts accessible by internal and external TR/FA/FM users.
+
+Design & UI
+Basic UI layout will follow existing UOBKH branding guidelines. No custom UI/UX design beyond the stated scope.
+Robo Advisory Web Portal
+The Robo Advisory Web Portal is a public-facing website developed using ReactJS. It provides clients with a secure and interactive interface to manage their Robo Advisory accounts. The portal communicates with backend services via APIs, which in turn interact with a Postgres database to store and retrieve data.
+Key Functions
+Questionnaire Submission
+Users can update/ complete and submit a client questionnaire through the web portal.
+Submitted data is sent via API to the Postgres database for storage and processing.
+Withdrawal Requests
+Users can submit withdrawal requests online.
+Requests are validated and recorded in the Postgres database through API calls.
+View Holdings and Positions
+Users can view their current investment holdings and positions.
+Data is fetched in real-time from the backend API connected to the database.
+Portfolio
+User can select there portfolio which created by CMS User
+Technical Notes
+Built with ReactJS for a responsive and interactive user interface.
+Uses RESTful APIs to communicate with the backend services.
+Data is persisted in a Postgres database.
+Public website accessible by clients with appropriate authentication mechanisms in place.
+Robo Advisory Content Management System (CMS)
+The Robo Advisory CMS is an internal system for UOBKH users to manage and monitor client data efficiently. It provides a centralized interface for viewing client activities, approvals, and investment information.
+Key Functions
+View & Export Questionnaire Responses
+Internal users can view all client questionnaire responses in a tabular format.
+Responses can be exported as Excel files for reporting or analysis purposes.
+View Holdings and Positions, Portfolio selected
+Provides access to customers’ current holdings and position details.
+Provides access to customers’ current portfolio selected.
+View Withdrawal Requests
+Displays all withdrawal requests submitted by customers, enabling internal processing and tracking.
+Digitized Client Approval Process
+Supports a digital workflow for client approvals.
+Accessible by internal and external TR/FA/FM users for selected user accounts.
+TR, FA, and FM serve different roles within the CMS.
+TR and FA are responsible for handling the questionnaires.
+FM serves as the Fund Manager, overseeing the management of the model portfolio.
+Technical Notes
+Restricted to internal users only.
+Interfaces with backend services via APIs connected to the Postgres database.
+Supports export and reporting features for operational efficiency.

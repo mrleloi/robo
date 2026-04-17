@@ -1,0 +1,11 @@
+i am doing task "tasks\feat\02_datalake_modify". has created some plan and q&a. but now i need to review and deepdive
+ to make sure our plan is good enough to show to client to confirm. this feature is just updated few days ago since
+datalake just updated, so client dont know much about this feature from day init. then now i have to bring client to
+plan, the approach, the design system, dataflow, db schema, simple enough to client then they can quickly check and
+agree or not, to response. something like they read the dataflow, they can know where this feature could be trigger,
+how the backend process and fetch the datalake db. they can see some main scenario like if user conflict, how to
+resolve, things happen under the hood, like cron job, like the status of cron job, etc... if they want to check detail
+the "mapping", provide them information. => so give them the overview, so they know we are doing the right way, provide
+ enough context before push them to do the q&a. something like please read the proposal approach, high level design,
+dataflow, and detail mapping, at this file: a,b,c, etc... let them actively explore and judge our work. then ask them
+to provide us the decision, by yes/no, like sample "tasks\feat\01_portfolio_export\client-reply.md"

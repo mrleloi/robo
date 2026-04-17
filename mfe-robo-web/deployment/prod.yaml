@@ -1,0 +1,24 @@
+namespace: uobrobo-prod
+
+istio:
+  internal:
+    create: true
+    credentialName: mfe-robo-web.aws001.uobkayhian.com
+    domain: aws001.uobkayhian.com
+    subDomain: mfe-robo-web
+    selector: webhost
+  external:
+    create: false
+    subDomain: mfe-robo-web
+deployment:
+  main:
+    environment: -prod
+    image: 'image-registry.openshift-image-registry.svc:5000/uobrobo-prod/mfe-robo-web:1.5.2'
+
+configmaps:
+  - name: mfe-robo-web-env
+    create: true
+    data:
+      .env: |-
+        ENV=prod
+        VITE_API_BASE_URL=https://ms-robo-web.aws001.uobkayhian.com

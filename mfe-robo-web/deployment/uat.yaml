@@ -1,0 +1,30 @@
+namespace: uobrobo-uat
+
+istio:
+  internal:
+    create: true
+    credentialName: star-aws001nonprod-uobkayhian-com
+    # domain: aws001.uobkayhian.com # for prod internal services (no exposure to internet)
+    domain: aws001nonprod.uobkayhian.com
+    subDomain: mfe-robo-web
+    selector: webhost
+  external:
+    create: false
+    subDomain: mfe-robo-web
+deployment:
+  main:
+    environment: -uat
+    image: 'image-registry.openshift-image-registry.svc:5000/uobrobo-uat/mfe-robo-web:1.5.2-uat'
+
+configmaps:
+  - name: mfe-robo-web-env
+    create: true
+    data:
+      .env: |-
+        ENV=uat
+        VITE_API_BASE_URL=https://ms-robo-web.aws001nonprod.uobkayhian.com
+
+        # Keycloak SSO
+        VITE_KEYCLOAK_URL=https://keycloak-admin-rhsso.aws001nonprod.uobkayhian.com
+        VITE_KEYCLOAK_REALM=uobkh
+        VITE_KEYCLOAK_CLIENT_ID=uobkh-robo

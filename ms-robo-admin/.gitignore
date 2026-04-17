@@ -1,0 +1,85 @@
+# Node.js output and dependencies
+node_modules/
+dist/
+
+# Logs
+logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+# Test coverage and output
+coverage/*
+!coverage/lcov.info
+.nyc_output/
+TEST*.xml
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Editors and IDEs
+.idea/
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+
+# VSCode IDE
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# Miscellaneous data and environment
+.data
+/files
+.env
+/ormconfig.json
+.codegpt
+/uploads
+/data
+
+# Seed configuration (contains sensitive data)
+**/seeds/**/user-seed.config.json
+
+# Compiled class files
+*.class
+
+# Python bytecode
+*.py[cod]
+
+# Java artifacts
+*.jar
+*.war
+
+# Maven output
+target/
+
+# Applications
+*.app
+*.exe
+
+# Large media files
+*.mp4
+*.tiff
+*.avi
+*.flv
+*.mov
+*.wmv
+
+.jest-cache
+
+.scannerwork/
+
+# Auto Claude data directory
+.auto-claude/
+
+# oh-my-claudecode
+.omc/

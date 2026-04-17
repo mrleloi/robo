@@ -1,0 +1,11 @@
+1. Yes but I will need 2 buttons - 1 for portfolio level data (1 line per portfolio) and 1 for portfolio allocations/target allocations (number of rows dependent on holdings and target allocations.) Priority is to develop the portfolio level data first.
+
+2. Yes to Excel
+
+3. Portfolio Data ⇒ We also need Portfolio assigned, Portfolio Valuation, Cash Valuation, Outstanding Balance. Note that Risk Level should be the result of the Risk Profile Questionaire. User Assigned should be the client ID.
+
+4. No filter applied.
+
+5. No - Backoffice, Portfolio Manager only. System Admin should not be able to export.
+
+note: For the holdings and target allocations report, will need the portfolio ID, ISIN / product ID, Qty, Price, % allocation based on holdings, % target allocation (from portfolio template). This should include cash holdings too.

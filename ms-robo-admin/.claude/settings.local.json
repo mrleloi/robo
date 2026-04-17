@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Skill(update-config)",
+      "Bash(bash -c ':*)",
+      "Bash(chmod +x .claude/hooks/mandate-read-before-act.sh)",
+      "Bash(.claude/hooks/mandate-read-before-act.sh)",
+      "Bash(node:*)",
+      "Bash(mkdir -p /Users/leduc/Documents/LabCi/code/Robo/code/ms-robo-admin/.claude/skills/master-plan)",
+      "Bash(cp /Users/leduc/.claude/skills/master-plan/SKILL.md /Users/leduc/Documents/LabCi/code/Robo/code/ms-robo-admin/.claude/skills/master-plan/SKILL.md)"
+    ]
+  }
+}

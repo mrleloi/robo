@@ -1,0 +1,65 @@
+wing: robo
+rooms:
+- name: backup
+  description: Files from backup/
+  keywords:
+  - backup
+  - backup
+- name: documents
+  description: Files from documents/
+  keywords:
+  - documents
+  - documents
+- name: configuration
+  description: Files from infra/
+  keywords:
+  - configuration
+  - infra
+- name: mfe_robo_admin
+  description: Files from mfe-robo-admin/
+  keywords:
+  - mfe_robo_admin
+  - mfe-robo-admin
+- name: mfe_robo_web
+  description: Files from mfe-robo-web/
+  keywords:
+  - mfe_robo_web
+  - mfe-robo-web
+- name: ms_robo_admin
+  description: Files from ms-robo-admin/
+  keywords:
+  - ms_robo_admin
+  - ms-robo-admin
+- name: ms_robo_dataloader
+  description: Files from ms-robo-dataloader/
+  keywords:
+  - ms_robo_dataloader
+  - ms-robo-dataloader
+- name: ms_robo_web
+  description: Files from ms-robo-web/
+  keywords:
+  - ms_robo_web
+  - ms-robo-web
+- name: tasks
+  description: Files from tasks/
+  keywords:
+  - tasks
+  - tasks
+- name: scripts
+  description: Files from scripts/
+  keywords:
+  - scripts
+  - scripts
+- name: documentation
+  description: Files from docs/
+  keywords:
+  - documentation
+  - docs
+- name: testing
+  description: Files from test/
+  keywords:
+  - testing
+  - test
+- name: general
+  description: Files that don't fit other rooms
+  keywords: []

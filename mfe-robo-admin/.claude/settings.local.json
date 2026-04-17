@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl:*)",
+      "Read(//private/tmp/**)",
+      "Bash(node -e ':*)",
+      "Bash(node:*)",
+      "Bash(chmod +x /Users/leduc/Documents/LabCi/code/Robo/code/mfe-robo-admin/.agents/scripts/fetch-swagger.mjs)",
+      "Skill(update-config)",
+      "Bash(ls /Users/leduc/Documents/LabCi/code/Robo/code/mfe-robo-admin/.claude/settings*.json)",
+      "Bash(bash -c '{ printf \"### CLAUDE.md\\\\n\\\\n\"; cat CLAUDE.md; printf \"\\\\n\\\\n### .agents/skills/master-plan/SKILL.md\\\\n\\\\n\"; cat .agents/skills/master-plan/SKILL.md; } | jq -Rs \"{hookSpecificOutput: {hookEventName: \\\\\"SessionStart\\\\\", additionalContext: .}}\"')",
+      "Bash(echo \"exit=$?\")"
+    ]
+  }
+}

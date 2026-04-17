@@ -1,0 +1,77 @@
+# robo-api service (client-facing API)
+# Requires: docker compose -f ../docker-compose.infra.yaml up -d (run infrastructure first)
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: ${BUILD_TARGET:-development}
+    container_name: robo-api
+    restart: unless-stopped
+    ports:
+      - '${APP_PORT:-3001}:${APP_PORT:-3001}'
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      # Database Configuration
+      DATABASE_HOST: ${DATABASE_HOST:-robo-postgres}
+      DATABASE_PORT: ${DATABASE_PORT:-5432}
+      DATABASE_USERNAME: ${DATABASE_USERNAME:-postgres}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-postgres}
+      DATABASE_NAME: ${DATABASE_NAME:-uob_portal}
+      DATABASE_SYNCHRONIZE: ${DATABASE_SYNCHRONIZE:-false}
+      DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-100}
+      DATABASE_SSL_ENABLED: ${DATABASE_SSL_ENABLED:-false}
+      DATABASE_REJECT_UNAUTHORIZED: ${DATABASE_REJECT_UNAUTHORIZED:-false}
+      # Application Configuration
+      APP_PORT: ${APP_PORT:-3001}
+      API_PREFIX: ${API_PREFIX:-api}
+      APP_FALLBACK_LANGUAGE: ${APP_FALLBACK_LANGUAGE:-en}
+      APP_HEADER_LANGUAGE: ${APP_HEADER_LANGUAGE:-x-custom-lang}
+      FRONTEND_DOMAIN: ${FRONTEND_DOMAIN:-http://localhost:3000}
+      BACKEND_DOMAIN: ${BACKEND_DOMAIN:-http://localhost:3001}
+      # JWT Authentication
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET}
+      AUTH_JWT_TOKEN_EXPIRES_IN: ${AUTH_JWT_TOKEN_EXPIRES_IN:-1d}
+      AUTH_REFRESH_SECRET: ${AUTH_REFRESH_SECRET}
+      AUTH_REFRESH_TOKEN_EXPIRES_IN: ${AUTH_REFRESH_TOKEN_EXPIRES_IN:-30d}
+      AUTH_FORGOT_SECRET: ${AUTH_FORGOT_SECRET}
+      AUTH_FORGOT_TOKEN_EXPIRES_IN: ${AUTH_FORGOT_TOKEN_EXPIRES_IN:-1h}
+      AUTH_CONFIRM_EMAIL_SECRET: ${AUTH_CONFIRM_EMAIL_SECRET}
+      AUTH_CONFIRM_EMAIL_TOKEN_EXPIRES_IN: ${AUTH_CONFIRM_EMAIL_TOKEN_EXPIRES_IN:-1d}
+      # Storage Configuration
+      DATABASE_STORAGE_MAX_SIZE: ${DATABASE_STORAGE_MAX_SIZE:-5242880}
+    volumes:
+      - ./src:/usr/src/app/src:${VOLUME_MODE:-rw}
+      - ./package.json:/usr/src/app/package.json:ro
+      - ./bun.lockb:/usr/src/app/bun.lockb:ro
+      - ./uploads:/usr/src/app/uploads
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'curl -f http://localhost:${APP_PORT:-3001}/api/health || exit 1',
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - robo-network
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 1G
+    logging:
+      driver: 'json-file'
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+networks:
+  robo-network:
+    external: true

@@ -1,0 +1,24 @@
+namespace: uobrobo-prod
+
+istio:
+  internal:
+    create: true
+    credentialName: ms-robo-admin.aws001.uobkayhian.com
+    domain: aws001.uobkayhian.com
+    subDomain: ms-robo-admin
+    selector: webhost
+  external:
+    create: false
+    subDomain: ms-robo-admin
+
+deployment:
+  main:
+    environment: -prod
+    image: 'image-registry.openshift-image-registry.svc:5000/uobrobo-prod/ms-robo-admin:1.9.4'
+
+configmaps:
+  - name: ms-robo-admin-env
+    create: true
+    data:
+      .env: |-
+        ENV=

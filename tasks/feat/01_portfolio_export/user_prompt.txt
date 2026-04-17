@@ -1,0 +1,26 @@
+1. check "C:\htdocs\robo\tasks\feat\01_portfolio_export", first we create q&a for client, then they has replied in
+  "client-answer.txt". we have implement the first button, portfolio level data, for both mfe-robo-admin, and
+  ms-robo-admin, you can check git history of this feature branch, to understand more. i need to verify if this feature
+   is correct, follow the way the client want, then need to know the second button, (portfolio allocations/target
+  allocations) is what, how we can provide it. put the detail in "C:\htdocs\robo\tasks\feat\01_portfolio_export"
+  folder. also note, we also created agent config/settings, and "tasks" folder in each of these 2 above repo, kind of
+  tracking how we implementation this feature, you can take a look to make sure the approach way is correct.
+  
+
+2.  also update , and re-verify C:\htdocs\robo\tasks\feat\01_portfolio_export\verification-phase1.md ,
+C:\htdocs\robo\tasks\feat\01_portfolio_export\phase2-design-allocations.md . to conclude, how much you confident to
+do implementation of button 1 and button 2, with least q&a as possible, if something not 100% sure, but 80%, you do
+implementation first, then give me the context about concerning, what have been implement to show client verify, if
+ok its done, if not they will agree or not agree with our suggest (the other options). if something really need to
+clarify, you have no idea what it is, just pass it, leave it alone from implementation (for example, in the report
+file, excluse the unknown column, other clearly column still do)
+
+3. client trả lời "Portfolio Data ⇒ We also need Portfolio assigned, Portfolio Valuation, Cash Valuation, Outstanding Balance. Note that Risk Level should be the result of the Risk Profile Questionaire. User Assigned should be the client ID." (C:\htdocs\robo\tasks\feat\01_portfolio_export\client-answer.txt),
+ảnh hưởng đến (C:\htdocs\robo\tasks\feat\01_portfolio_export\verification-phase1.md), (C:\htdocs\robo\tasks\feat\01_portfolio_export\implementation-plan.md), (C:\htdocs\robo\tasks\feat\01_portfolio_export\phase2-design-allocations.md),
+thì:
+- họ đang trả lời câu hỏi của chúng ta ở (C:\htdocs\robo\tasks\feat\01_portfolio_export\client-reply.md), tức là, khi họ nói "User Assigned should be the client ID", tức là trong danh sách suggest của chúng ta trong câu hỏi, field "Assigned User" sẽ thay bằng "client id".
+còn họ chủ động yêu cầu thêm "Portfolio assigned, Portfolio Valuation, Cash Valuation, Outstanding Balance", phải có đủ. trừ cái "Outstanding Balance" đang chưa rõ là cái gì ra thôi.
+=> thiếu rồi.
+- ngoài ra, thực tế trên data lake (C:\htdocs\robo\tasks\feat\02_datalake_modify), nơi sync data về cho ms-robo-admin, thì cũng đang không có data trên data lake cho "Joint holders",
+là 1 holder == 1 client == 1 user.
+=> nó có ảnh hưởng đến các un-clear/blocking đang làm không.

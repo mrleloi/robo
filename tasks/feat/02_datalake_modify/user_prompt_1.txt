@@ -1,0 +1,15 @@
+robo datalake, client said has some data come in , for the allocation, user profile.
+datalake under utrade_robo schemes.
+client they said datalake has no data last time. datalake has data now, we just need to check weather they are in our system or not.
+
+=> giờ tôi còn chưa biết datalake status lúc này như nào, đã implment chưa, ở đâu, gồm những gì, etc...
+=> investigate trước, rồi analyze và đưa ra các đề xuất, q&a, suggestion cần thiết.
+
+SELECT * FROM utrade_robo.vw_robo_acct LIMIT 100;
+SELECT * FROM utrade_robo.vw_subs8_pw_shldg LIMIT 100;
+SELECT * FROM utrade_robo.vw_subs8_pw_acty09 LIMIT 100;
+SELECT * FROM utrade_robo.vw_subs8_pw_tr LIMIT 100;
+SELECT * FROM utrade_robo.vw_subs8_pw_trust LIMIT 100;
+=> trong C:\htdocs\robo\backup\view. chỉ có thế thôi. table acct là nhiều nhất, 1282 rows, table acty09 không có permission. còn lại như file.
+các con số 3 triệu vừa trên là object id. 
+=> giờ phân tích đi, như nào. chúng ta đã lấy gì, thiếu gì. đang xuất ra như nào? kết quả của phần datalake này dùng làm gì? dataloader node ban đầu định dùng làm gì? hiển thị ra đâu trong backend/frontend? giờ cần làm gì?

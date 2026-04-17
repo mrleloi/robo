@@ -1,0 +1,1115 @@
+UOB Robo Advisor Platform - Handover Documentation
+Version: 1.0 Date: 2026-03-27 Platform: UTRADE Robo - UOB Kay Hian
+Table of Contents
+1. Executive Summary
+2. System Architecture
+3. Project: ms-robo-admin (Backend - Schema Owner)
+4. Project: ms-robo-web (Backend - Client API)
+5. Project: mfe-robo-admin (Frontend - Admin UI)
+6. Project: mfe-robo-web (Frontend - Client UI)
+7. Shared Infrastructure
+8. Development Guide
+9. Deployment Guide
+10. E2E Testing
+11. Appendices
+1. Executive Summary
+1.1 Platform Overview
+The UTRADE Robo Advisor is a wealth management platform built for UOB Kay Hian (Cambodia). It enables clients to receive
+automated portfolio recommendations based on their risk profile, execute trades, manage funding/withdrawal requests, and
+monitor portfolio performance. Administrators and Trading Representatives (TRs) manage client accounts, approve requests, and
+oversee portfolio operations through a dedicated admin interface.
+1.2 Business Capabilities
+Capability Description
+Risk Profiling Questionnaire-based risk assessment with score-to-profile mapping
+Portfolio ManagementAutomated portfolio allocation based on model templates and risk levels
+Trading Order execution via FNZ/Tapico integration with multi-currency support
+Request WorkflowsFunding deposits, withdrawals, and portfolio strategy changes with approval flows
+User Sync Automated user synchronization from SUS8 Redshift datalake
+SSO AuthenticationKeycloak OIDC integration with PKCE for secure single sign-on
+RBAC Role-based access control with permission scoping (global > company > branch > own)
+Reporting Holdings tracking, valuation snapshots, and export capabilities
+1.3 Current Versions
+Project TypeVersionPort
+ms-robo-adminNestJS Backend1.10.03002
+ms-robo-webNestJS Backend1.10.13001
+mfe-robo-adminReact Frontend1.4.15173
+mfe-robo-webReact Frontend1.5.15174
+---PAGE BREAK---
+1.4 Technology Stack Summary
+Layer Technology
+Backend NestJS 11, TypeORM 0.3, PostgreSQL 17, CQRS pattern
+Frontend React 19, Vite 7, Tailwind CSS 4, HeroUI, Zustand, TanStack Query
+Auth JWT + Keycloak OIDC (PKCE), Passport.js
+InfrastructureDocker, Kubernetes (OpenShift), Istio Service Mesh
+Runtime Bun (package manager), Node.js 22
+Quality SonarQube, ESLint, Prettier, Jest/Vitest, Playwright
+Trading FNZ/Tapico API integration
+Data Sync AWS Redshift Serverless (SUS8 datalake)
+2. System Architecture
+2.1 High-Level Architecture
+                    ┌─────────────────────────────────────────────────┐
+                    │                   Clients                       │
+                    └───────────┬─────────────────┬───────────────────┘
+                                │                 │
+                    ┌───────────▼──────┐ ┌────────▼──────────┐
+                    │  mfe-robo-admin  │ │   mfe-robo-web    │
+                    │  (Admin UI)      │ │   (Client UI)     │
+                    │  Port 5173       │ │   Port 5174       │
+                    │  React 19 + Vite │ │   React 19 + Vite │
+                    └───────────┬──────┘ └────────┬──────────┘
+                                │                 │
+                    ┌───────────▼──────┐ ┌────────▼──────────┐
+                    │  ms-robo-admin   │ │   ms-robo-web     │
+                    │  (Admin API)     │ │   (Client API)    │
+                    │  Port 3002       │ │   Port 3001       │
+                    │  NestJS + CQRS   │ │   NestJS + CQRS   │
+                    └──┬────┬────┬─────┘ └──┬────┬────┬──────┘
+                       │    │    │           │    │    │
+              ┌────────▼┐ ┌─▼──┐ ┌──────────▼┐ ┌▼────▼────────┐
+              │PostgreSQL│ │Redis│ │ Keycloak  │ │ FNZ/Tapico   │
+              │Port 5433 │ │6379 │ │ Port 8080 │ │ Trading API  │
+              └──────────┘ └────┘ └───────────┘ └──────────────┘
+                                        │
+                              ┌─────────▼─────────┐
+                              │  SUS8 Redshift     │
+                              │  (User Datalake)   │
+                              └────────────────────┘
+2.2 Service Interaction Map
+From To Protocol Purpose
+mfe-robo-adminms-robo-admin REST/HTTPSAdmin operations, CRUD, approvals
+---PAGE BREAK---
+mfe-robo-webms-robo-web REST/HTTPSClient operations, portfolio, trading
+mfe-robo-webKeycloak OIDC/HTTPSSSO login redirect (PKCE flow)
+ms-robo-adminPostgreSQL TCP/5433Database (schema owner, migrations)
+ms-robo-webPostgreSQL TCP/5433Database (schema consumer, read/write)
+ms-robo-adminKeycloak Admin APIHTTPSUser provisioning, role management
+ms-robo-webKeycloak OIDC HTTPSToken exchange (authorization code)
+ms-robo-adminOnboarding APIHTTPSUser registration via iZeno
+ms-robo-adminFNZ/Tapico HTTPS Order execution, settlement
+ms-robo-webFNZ/Tapico HTTPS Order execution, status polling
+ms-robo-adminSUS8 RedshiftTCP/5439User data synchronization
+2.3 Database Ownership Model
+Critical rule:ms-robo-admin is the sole schema owner. All entity definitions, migrations, and schema changes originate here.
+ms-robo-web is a schema consumer - it receives synced entity files but never creates migrations.
+ms-robo-admin (Schema Owner)          ms-robo-web (Consumer)
+├── entities/ (source of truth)  ──►  ├── entities/ (synced copy)
+├── migrations/ (13 migrations)       ├── (no migrations)
+├── seeds/                            └── repositories/
+└── repositories/
+Sync command: cd ms-robo-admin && bun run db:sync
+Verify sync: cd ms-robo-admin && bun run db:sync:check
+2.4 Authentication Architecture
+The platform supports two authentication flows:
+Traditional Login (username/password):
+Client → POST /auth/login → Backend validates credentials → JWT tokens returned
+Keycloak SSO (PKCE Flow):
+1. Frontend generates PKCE (codeVerifier + codeChallenge)
+2. Redirect to Keycloak authorize endpoint
+3. User authenticates at Keycloak
+4. Keycloak redirects to /auth/callback with authorization code
+5. Frontend sends code + codeVerifier to backend
+6. Backend exchanges code with Keycloak for tokens
+7. Backend returns JWT tokens + user info
+Token Management:
+Access token: JWT, configurable expiry (default 1 day)
+Refresh token: JWT, 30-day expiry
+Automatic refresh on 401 response with request queuing
+Admin UI stores tokens with admin- prefix in localStorage
+Client UI stores tokens with portal- prefix in localStorage
+---PAGE BREAK---
+2.5 RBAC Model
+Roles:
+Role Key Description
+System AdministratorSYSTEM_ADMINISTRATOR Full platform access
+Back Office / PM BACK_OFFICE_USER Portfolio management, approvals
+Staff STAFF Limited admin operations
+Trading RepresentativeTRADING_REPRESENTATIVE Client impersonation, risk profiles
+Client / User USER Self-service portfolio & requests
+Permission format:resource:action with scopes (global > company > branch > own)
+Guards:
+JwtAuthGuard - Global (all endpoints require JWT unless @Public())
+@Roles(RoleEnum.Admin) - Role-based restriction
+@RequirePermission('resource:action') - Fine-grained permission
+3. Project: ms-robo-admin
+Role: Backend API for admin operations. Schema owner for all database entities and migrations.
+3.1 Overview
+Property Value
+Version1.10.0
+Framework NestJS 11.1.3
+Port3002
+API Docs http://localhost:3002/docs (Swagger)
+Package ManagerBun (>=1.0.0)
+Test Runner Jest 30 + @swc/jest
+ORM TypeORM 0.3.25
+3.2 Architecture (Clean Architecture + CQRS)
+src/
+├── core/
+│   ├── domain/{context}/          # Entities, value objects, domain errors
+│   └── application/{context}/     # Commands, queries, handlers, ports
+├── infrastructure/
+│   ├── persistence/               # TypeORM entities, repos, migrations, mappers
+│   ├── external/                  # Adapters: JWT, Keycloak, FNZ, SUS8, etc.
+│   └── config/                    # 8 configuration modules
+├── presentation/
+│   ├── http/{context}/            # Controllers, DTOs, guards, decorators
+---PAGE BREAK---
+│   └── modules/                   # NestJS feature modules
+└── shared/                        # Constants (Symbol tokens), shared DTOs, utils
+Path aliases (tsconfig.json):
+@core/* → src/core/*
+@infrastructure/* → src/infrastructure/*
+@persistence/* → src/infrastructure/persistence/*
+@presentation/* → src/presentation/*
+@shared/* → src/shared/*
+@test/* → test/*
+Dependency injection uses Symbol tokens:
+export const USER_REPOSITORY = Symbol('USER_REPOSITORY');
+// Wired as: { provide: USER_REPOSITORY, useExisting: UserRepositoryAdapter }
+3.3 Domain Contexts (13 Domains)
+Domain Purpose Key Operations
+Identity User authentication & sessionsLogin, logout, token refresh, SSO
+Authorization RBAC with permission scopingRole assignment, permission checks
+Account Client account managementCRUD, account groups, bank info
+Client Client information Client profiles, contacts, branches
+Portfolio Investment portfolios Create, update strategy, risk levels
+Portfolio RequestPortfolio change workflows Submit, approve, reject requests
+Portfolio TemplateModel portfolio templatesTemplate management, risk mapping
+Questionnaire Risk profiling questionnairesQuestions, answers, scoring, submissions
+Funding RequestFund deposit workflows Submit, approve, track deposits
+Withdraw RequestFund withdrawal workflows Submit, approve, balance validation
+Trading Order execution & holdings Orders, holdings, valuations, snapshots
+Instrument Securities & pricing Instruments, currencies, prices
+User Sync SUS8/Redshift integration Automated user sync pipeline
+3.4 Database Entities (52 Entities)
+Core:
+Identity: user, session
+Authorization: role, role-permission
+Account: account, account-group, client, client-account, account-request
+Organization: company, agent, branch, contact, tr-code, tr-code-account, tr-code-client
+Portfolio: portfolio, portfolio-detail, goal
+Questionnaire: question, question-answer, question-submission, question-condition
+Instrument: instrument, currency, price
+Holdings: account-holding, account-movement, account-balance, currency-rate, corporate-action
+Files: file-attachment
+---PAGE BREAK---
+Reference: country, public-holiday
+System: parameter, profile-number, field-property, audit-log
+Import staging (11 entities):imp-account, imp-client, imp-agent, imp-acc-holding, imp-acc-movement, imp-
+acc-balance, imp-instrument, imp-exch-rate, imp-acc-settlement, import-batch, import-batch-detail
+Migrations: 13 migration files in src/infrastructure/persistence/migrations/
+3.5 API Endpoints (20 Controllers)
+Identity & Auth:
+AuthController - Login, refresh, logout, SSO
+UsersController - User CRUD, profile management
+Account Management:
+AccountGroupController - Account group operations
+ClientController - Client CRUD with pagination
+Portfolio:
+PortfolioController - Portfolio CRUD, strategy updates
+PortfolioRequestController - Request workflows, approvals
+PortfolioTemplateController - Model template management
+Questionnaire:
+QuestionnaireManagementController - Question/answer management
+ClientRiskProfileController - Risk profile operations
+Trading:
+TrController - Trading representative operations
+OrdersController - Client-facing order endpoints
+AdminOrdersController - Admin order management
+AdminHoldingsController - Holdings overview
+AdminValuationController - Valuation snapshots
+Requests:
+FundingRequestController - Funding request workflows
+WithdrawRequestController - Withdrawal request workflows
+Other:
+RolesController - Role & permission management
+InstrumentController - Instrument catalog
+FilesController - File upload/download
+HealthController - Liveness/readiness probes
+3.6 External Integrations
+Adapter Purpose Config
+FNZ/Tapico Trading order execution & settlementFNZ_AUTH_URL, FNZ_RESOURCE_URL, mock mode
+available
+SUS8 RedshiftUser data synchronization from datalake SUS8_REDSHIFT_HOST, cron-based sync
+Keycloak AdminUser provisioning, role management KEYCLOAK_ADMIN_BASE_URL , service account
+Onboarding APIUser registration via iZeno service ONBOARDING_API_BASE_URL
+---PAGE BREAK---
+JWT/PassportAuthentication (JWT, Refresh, Local,
+Anonymous)AUTH_JWT_SECRET
+Bcrypt Password hashing Built-in
+Database
+StorageFile storage backend DATABASE_STORAGE_MAX_SIZE
+Notifications Portfolio request notifications Internal adapter
+3.7 Environment Variables
+# Application
+NODE_ENV=development
+APP_PORT=3002
+API_PREFIX=api
+APP_FALLBACK_LANGUAGE=en
+APP_HEADER_LANGUAGE=x-custom-lang
+FRONTEND_DOMAIN=http://localhost:3000
+BACKEND_DOMAIN=http://localhost:3002
+# Database (PostgreSQL)
+DB_HOST=localhost
+DB_PORT=5433
+DB_USER=postgres
+DB_PASSWORD=postgres
+DB_NAME=uob_portal
+DATABASE_SYNCHRONIZE=false
+DATABASE_MAX_CONNECTIONS=100
+DATABASE_SSL_ENABLED=false
+DATABASE_REJECT_UNAUTHORIZED=false
+# JWT Authentication
+AUTH_JWT_SECRET=your-secret-key-change-this-in-production-min-32-chars
+AUTH_JWT_TOKEN_EXPIRES_IN=1d
+AUTH_REFRESH_SECRET=your-refresh-secret-change-this-in-production-min-32-chars
+AUTH_REFRESH_TOKEN_EXPIRES_IN=30d
+AUTH_FORGOT_SECRET=your-forgot-secret-change-this-in-production-min-32-chars
+AUTH_FORGOT_TOKEN_EXPIRES_IN=1h
+AUTH_CONFIRM_EMAIL_SECRET=your-confirm-email-secret-change-this-in-production-min-32-chars
+AUTH_CONFIRM_EMAIL_TOKEN_EXPIRES_IN=1d
+# Logging
+LOG_LEVEL=info
+LOG_PRETTY=true
+# Storage
+DATABASE_STORAGE_MAX_SIZE=5242880
+# FNZ / Tapico Integration
+FNZ_AUTH_URL=https://api.sandbox.tapico.io/v1/oauth/token
+FNZ_RESOURCE_URL=https://api.sandbox.tapico.io
+FNZ_CLIENT_ID=
+FNZ_CLIENT_SECRET=
+FNZ_SCOPE=open-platform
+FNZ_TIMEOUT=30000
+---PAGE BREAK---
+FNZ_USE_MOCK=true
+FNZ_ORDER_STATUS_POLL_CRON=0 */5 * * * *
+FNZ_ORDER_STATUS_POLL_ENABLED=false
+# SUS8 Integration (Redshift Datalake)
+SUS8_REDSHIFT_HOST=your-cluster.region.redshift.amazonaws.com
+SUS8_REDSHIFT_PORT=5439
+SUS8_REDSHIFT_DATABASE=dev
+SUS8_REDSHIFT_USER=readonly_user
+SUS8_REDSHIFT_PASSWORD=
+SUS8_REDSHIFT_SCHEMA=utrade_robo
+SUS8_REDSHIFT_SSL=true
+SUS8_SYNC_CRON=0 0 2 * * *
+SUS8_SYNC_ENABLED=false
+SUS8_DEFAULT_PASSWORD=changeme123
+# Keycloak Admin API
+KEYCLOAK_ADMIN_BASE_URL=https://keycloak-admin-rhsso.aws001nonprod.uobkayhian.com
+KEYCLOAK_ADMIN_REALM=uobkh
+KEYCLOAK_ADMIN_CLIENT_ID=robo-admin
+KEYCLOAK_ADMIN_CLIENT_SECRET=change-me
+KEYCLOAK_ADMIN_TOKEN_ENDPOINT=https://keycloak-admin-
+rhsso.aws001nonprod.uobkayhian.com/realms/uobkh/protocol/openid-connect/token
+# Onboarding API (iZeno)
+ONBOARDING_API_BASE_URL=https://registration-service-uat.nonprod.uobkayhian.com
+ONBOARDING_API_CLIENT_ID=
+ONBOARDING_API_CLIENT_SECRET=
+ONBOARDING_API_TOKEN_ENDPOINT=https://keycloak-admin-
+rhsso.aws001nonprod.uobkayhian.com/realms/uobkh/protocol/openid-connect/token
+3.8 Key Scripts
+bun install              # Install dependencies
+bun run start:dev        # Dev server with hot reload
+bun run build            # Production build
+bun run test             # Unit tests (Jest + SWC)
+bun run test:cov         # Coverage report
+bun run lint             # ESLint
+bun run format           # Prettier
+# Database
+bun run db:generate      # Generate migration from entity changes
+bun run db:migrate       # Run pending migrations
+bun run db:revert        # Revert last migration
+bun run db:sync          # Sync entities to ms-robo-web
+bun run db:sync:check    # Verify sync status
+bun run seed:run         # Seed initial data
+# User Sync
+bun run sync:sus8        # Manual user sync from Redshift
+# Quality
+bun run sonar            # SonarQube analysis
+---PAGE BREAK---
+bun run changeset        # Create changeset
+bun run version:bump     # Bump version + sync to manifests
+4. Project: ms-robo-web
+Role: Backend API for client-facing operations. Schema consumer - receives entity definitions from ms-robo-admin.
+4.1 Overview
+Property Value
+Version1.10.1
+Framework NestJS 11.1.3
+Port3001
+API Docs http://localhost:3001/docs (Swagger)
+Package ManagerBun (>=1.0.0)
+Test Runner Jest 30 + ts-jest
+ORM TypeORM 0.3.25
+4.2 Architecture
+Same Clean Architecture + CQRS structure as ms-robo-admin. Key difference: no migrations directory - schema is consumed,
+not owned.
+4.3 Domain Contexts
+Domain Purpose
+Identity Client authentication, SSO (Keycloak OIDC), sessions
+Authorization Permission verification
+Account Client account queries
+Client Client profile management
+Portfolio Portfolio viewing, strategy updates
+Portfolio RequestPortfolio change request submission & confirmation
+Portfolio TemplateTemplate retrieval
+Questionnaire Risk profile questionnaire submission
+Funding RequestFunding request submission
+Withdraw RequestWithdrawal request submission
+Trading Order placement, status polling
+TR Trading Representative features (client impersonation)
+4.4 API Endpoints (12 Controllers)
+---PAGE BREAK---
+Controller Key Endpoints
+AuthControllerPOST /auth/login, /auth/refresh, /auth/logout, /auth/sso/callback, /auth/sso/logout, GET
+/auth/me
+AccountController GET /accounts, /accounts/:id, /accounts/:id/valuation-history
+PortfolioController GET /portfolios, /portfolios/:id, PUT /portfolios/:id/strategy
+PortfolioRequestController POST /portfolio-requests, GET /portfolio-requests, PUT /portfolio-requests/:id/confirm
+QuestionnaireController GET /questions, POST /submissions, GET /submissions/:id
+WithdrawRequestController POST /withdraw-requests, GET /withdraw-requests
+FundingRequestController POST /funding-requests, GET /funding-requests
+OrdersController POST /orders, GET /orders/:id/status
+TrController POST /tr/risk-profile-requests, /tr/strategy-change-requests, GET /tr/accounts
+ClientController GET /clients
+FilesController POST /files/upload, GET /files/:id
+HealthController GET /health
+4.5 External Integrations
+Adapter Purpose
+Keycloak OIDC SSO login - exchanges authorization code for tokens
+FNZ/Tapico Order execution, mock mode available
+JWT/Passport JWT, Refresh, Local, Anonymous strategies
+Bcrypt Password hashing
+Database StorageFile storage backend
+Notifications Portfolio request notifications
+4.6 Environment Variables
+# Application
+NODE_ENV=development
+APP_PORT=3001
+API_PREFIX=api
+APP_FALLBACK_LANGUAGE=en
+APP_HEADER_LANGUAGE=x-custom-lang
+FRONTEND_DOMAIN=http://localhost:3000
+BACKEND_DOMAIN=http://localhost:3001
+# Database (PostgreSQL) - same DB as ms-robo-admin
+DATABASE_HOST=localhost
+DATABASE_PORT=5433
+DATABASE_USERNAME=postgres
+DATABASE_PASSWORD=postgres
+DATABASE_NAME=uob_portal
+---PAGE BREAK---
+DATABASE_SYNCHRONIZE=false
+DATABASE_MAX_CONNECTIONS=100
+DATABASE_SSL_ENABLED=false
+DATABASE_REJECT_UNAUTHORIZED=false
+# JWT Authentication (same secrets as ms-robo-admin)
+AUTH_JWT_SECRET=your-secret-key-change-this-in-production-min-32-chars
+AUTH_JWT_TOKEN_EXPIRES_IN=1d
+AUTH_REFRESH_SECRET=your-refresh-secret-change-this-in-production-min-32-chars
+AUTH_REFRESH_TOKEN_EXPIRES_IN=30d
+AUTH_FORGOT_SECRET=your-forgot-secret-change-this-in-production-min-32-chars
+AUTH_FORGOT_TOKEN_EXPIRES_IN=1h
+AUTH_CONFIRM_EMAIL_SECRET=your-confirm-email-secret-change-this-in-production-min-32-chars
+AUTH_CONFIRM_EMAIL_TOKEN_EXPIRES_IN=1d
+# Logging
+LOG_LEVEL=info
+LOG_PRETTY=true
+# Storage
+DATABASE_STORAGE_MAX_SIZE=5242880
+# FNZ / Tapico Integration
+FNZ_AUTH_URL=https://api.sandbox.tapico.io/v1/oauth/token
+FNZ_RESOURCE_URL=https://api.sandbox.tapico.io
+FNZ_CLIENT_ID=
+FNZ_CLIENT_SECRET=
+FNZ_SCOPE=open-platform
+FNZ_TIMEOUT=30000
+FNZ_USE_MOCK=true
+FNZ_ORDER_STATUS_POLL_CRON=0 */5 * * * *
+FNZ_ORDER_STATUS_POLL_ENABLED=false
+# Test Database
+TEST_DB_HOST=localhost
+TEST_DB_PORT=5434
+TEST_DB_USER=postgres
+TEST_DB_PASSWORD=postgres
+TEST_DB_NAME=uob_portal_test
+# Keycloak OIDC (SSO Login)
+KEYCLOAK_OIDC_BASE_URL=https://keycloak-admin-rhsso.aws001nonprod.uobkayhian.com
+KEYCLOAK_OIDC_REALM=uobkh
+KEYCLOAK_OIDC_CLIENT_ID=robo-web-confidential
+KEYCLOAK_OIDC_CLIENT_SECRET=
+KEYCLOAK_OIDC_REDIRECT_URI=http://localhost:5173/auth/callback
+4.7 Key Scripts
+bun install              # Install dependencies
+bun run start:dev        # Dev server with hot reload
+bun run build            # Production build
+bun run test             # Unit tests (Jest + ts-jest)
+bun run test:cov         # Coverage report
+bun run lint             # ESLint
+---PAGE BREAK---
+bun run format           # Prettier
+# E2E tests (requires Docker containers)
+bun run pretest:e2e      # Start test containers (postgres on 5434)
+bun run test:e2e         # Run E2E tests
+bun run posttest:e2e     # Stop test containers
+# Quality
+bun run sonar            # SonarQube analysis
+bun run changeset        # Create changeset
+bun run version:bump     # Bump version + sync to manifests
+5. Project: mfe-robo-admin
+Role: Admin dashboard frontend for managing clients, portfolios, approvals, and system configuration.
+5.1 Overview
+Property Value
+Version1.4.1
+FrameworkReact 19.2.0 + TypeScript 5.9.3
+Build ToolVite 7.1.12
+Dev Port5173
+UI LibraryHeroUI 3.0.0-beta.8
+StylingTailwind CSS 4.1.16
+State Zustand 5.0.8 + TanStack Query 5.90
+Forms React Hook Form 7.66 + Zod 4.1
+Test RunnerVitest 4.0.17
+5.2 Project Structure
+src/
+├── App.tsx                    # Router configuration
+├── main.tsx                   # Entry point
+├── core/                      # Shared functionality
+│   ├── api/apiManager.ts      # Axios singleton with token refresh
+│   ├── auth/                  # Auth store, hooks, permissions
+│   ├── components/            # DataTable, FormModal, FilterBar, etc.
+│   ├── layouts/               # AppLayout, Header, Sidebar
+│   └── hooks/                 # Custom shared hooks
+├── features/                  # Feature modules (16 features)
+│   ├── dashboard/
+│   ├── client-management/
+│   ├── portfolio-management/
+│   ├── portfolio-requests/
+│   ├── withdrawal-requests/
+│   ├── funding-requests/
+│   ├── questionnaires/
+---PAGE BREAK---
+│   ├── holdings/
+│   ├── instruments/
+│   ├── import/
+│   ├── reports/
+│   ├── user-management/
+│   ├── account-groups/
+│   ├── organization/
+│   ├── system-settings/
+│   └── login/
+├── constants/                 # Routes, status colors
+└── styles/                    # Global CSS
+Each feature follows: apis/ → hooks/ → components/ → pages/ → types/
+5.3 Routes
+Route Page Permission
+/login Login Public
+/dashboard Dashboard with metrics & approvalsAuthenticated
+/clients Client list & detail clients:read
+/account-groups Account group management account-groups:read
+/portfolio-templates Model portfolio templates portfolio-templates:read
+/user-portfolios User portfolio list & detail portfolios:read
+/instruments Financial instruments instruments:read
+/portfolio-requests Portfolio request approvals portfolio-requests:read
+/withdrawal-requests Withdrawal approvals withdraw-requests:read
+/funding-requests Funding approvals funding-requests:read
+/questionnaires Questionnaire management questionnaires:read
+/holdings Holdings overview holdings:read
+/import Batch data import import:read
+/reports Report generation reports:read
+/user-management User & role management users:read
+/organization Organization settings settings:read
+/system-settings System configuration settings:read
+/roles Role management roles:read
+5.4 API Integration
+Base URL: VITE_API_BASE_URL (default: http://localhost:3002)
+Token prefix: admin- (e.g., admin-accessToken)
+Auto-injects companyId: COM-00000001 into write requests
+Automatic token refresh on 401 with request queuing
+---PAGE BREAK---
+5.5 State Management
+Zustand stores:
+useAuthStore - Authentication state, login/logout, permissions (persisted to admin-auth-storage)
+useSidebarStore - Sidebar open/close state
+TanStack Query config:
+Stale time: 5 minutes
+GC time: 10 minutes
+Retry: 1 attempt
+Refetch on window focus: disabled
+5.6 Environment Variables
+# Local development
+VITE_API_BASE_URL=http://localhost:3002
+# UAT
+VITE_API_BASE_URL=https://ms-robo-admin.aws001nonprod.uobkayhian.com
+# Production
+VITE_API_BASE_URL=https://ms-robo-admin.aws001.uobkayhian.com
+6. Project: mfe-robo-web
+Role: Client-facing web portal for portfolio management, risk profiling, and investment operations.
+6.1 Overview
+Property Value
+Version1.5.1
+FrameworkReact 19.2.0 + TypeScript 5.9.3
+Build ToolVite 7.1.12
+Dev Port5174
+UI LibraryHeroUI 3.0.0-beta.8
+StylingTailwind CSS 4.1.16
+State Zustand 5.0.8 + TanStack Query 5.90
+Charts Highcharts 12.4.0
+Test RunnerVitest 3.0.0
+6.2 Project Structure
+src/
+├── App.tsx                    # Router + QueryClient setup
+├── main.tsx                   # Entry point
+├── apis/                      # API client layer
+│   ├── auth/login.ts          # Traditional login
+---PAGE BREAK---
+│   ├── auth/sso.ts            # Keycloak SSO
+│   ├── account.ts             # Account operations
+│   ├── portfolio.ts           # Portfolio management
+│   ├── holdings.ts            # Holdings queries
+│   ├── riskProfile.ts         # Risk profile management
+│   ├── portfolioRequest.ts    # Portfolio requests
+│   ├── fundingRequest.ts      # Funding requests
+│   ├── withdrawRequest.ts     # Withdrawal requests
+│   └── tr.ts                  # Trading Representative operations
+├── components/
+│   ├── features/              # Goal wizard, request tabs, etc.
+│   ├── common/                # Charts, tables, forms, modals
+│   ├── ClientGate.tsx         # TR client selection gate
+│   └── ProtectedRoute.tsx     # Auth route wrapper
+├── config/keycloak.ts         # Keycloak OIDC configuration
+├── hooks/                     # Custom React hooks by domain
+├── layouts/                   # AppLayout, Header, Sidebar, Footer
+├── managers/apiManager.ts     # Axios singleton
+├── routes/                    # Page components
+├── store/                     # Zustand stores
+├── types/                     # TypeScript type definitions
+└── utils/pkce.ts              # PKCE flow utilities
+6.3 Routes
+Route Page Description
+/login Login Username/password + SSO button
+/auth/callback SSO Callback Keycloak OIDC redirect handler
+/ Dashboard Portfolio overview, holdings, charts
+/objective/goal Goal Setup Investment goal selection
+/objective/portfolio-strategy Strategy SelectionBrowse portfolio strategies
+/objective/create-profile Create Profile Risk profile questionnaire
+/objective/confirm-risk Confirm Risk Review risk assessment
+/objective/result Result Investment plan summary
+/objective/investment-plan Investment PlanPlan details view
+/objective/browse-funds Browse Funds Available fund catalog
+/request/withdraw Requests Withdrawal & funding requests
+/settings/change_password Change PasswordPassword management
+/profile Profile Account profile settings
+/open-trading-account Open AccountTrading account opening flow
+6.4 SSO Integration (Keycloak PKCE)
+Flow:
+1. User clicks "Sign in with SSO"
+---PAGE BREAK---
+2. generateCodeVerifier() creates 64-char random string → stored in sessionStorage
+3. generateCodeChallenge() creates SHA-256 base64url hash
+4. Redirect to Keycloak authorization endpoint with code_challenge and state
+5. User authenticates at Keycloak
+6. Redirect to /auth/callback?code=X&state=Y
+7. Frontend calls ssoCallback(code, codeVerifier, redirectUri) to backend
+8. Backend exchanges code with Keycloak → returns JWT tokens
+9. Tokens stored, redirect to dashboard
+Logout: Uses idTokenHint for Keycloak session termination
+6.5 Trading Representative (TR) Features
+When a TR logs in, a ClientGate component requires them to select a client before accessing any features. The selected
+client's userId is sent as a parameter on all API requests, enabling client impersonation. TRs can:
+Submit risk profile requests on behalf of clients
+Initiate strategy change requests
+View client accounts and portfolios
+6.6 API Integration
+Base URL: VITE_API_BASE_URL (default: http://localhost:3001)
+Token prefix: portal- (e.g., portal-accessToken)
+Automatic token refresh on 401 with request queuing
+TR impersonation: injects userId parameter for selected client
+6.7 State Management
+Zustand stores:
+useAuthStore - Authentication, user data, tokens (persisted to portal-auth-storage)
+useClientStore - Selected client for TR impersonation
+useSidebarStore - Sidebar UI state
+6.8 Environment Variables
+# API Backend
+VITE_API_BASE_URL=http://localhost:3001
+# Keycloak SSO
+VITE_KEYCLOAK_URL=https://keycloak-admin-rhsso.aws001nonprod.uobkayhian.com
+VITE_KEYCLOAK_REALM=uobkh
+VITE_KEYCLOAK_CLIENT_ID=robo-web-public
+Per-environment values:
+Variable Dev UAT Production
+VITE_API_BASE_URL http://localhost:3001https://ms-robo-
+web.aws001nonprod.uobkayhian.comhttps://ms-robo-
+web.aws001.uobkayhian.com
+VITE_KEYCLOAK_CLIENT_ID robo-web-public robo (varies)
+7. Shared Infrastructure
+7.1 Docker Compose Infrastructure
+---PAGE BREAK---
+File:docker-compose.infra.yaml
+Service Image Port Purpose
+PostgreSQLpostgres:17.5-alpine5433:5432Shared database for both backends
+SonarQubesonarqube:lts-community9100:9000Code quality analysis
+Keycloakquay.io/keycloak/keycloak:26.28080:8080SSO identity provider
+Network:robo-network (bridge)
+PostgreSQL details:
+Database: uob_portal
+User: postgres / Password: postgres
+Also initializes keycloak database via infra/postgres/init-keycloak-db.sh
+Data persisted in ./data/postgres/
+Keycloak details:
+Admin: admin / admin
+Realm auto-imported from infra/keycloak/realm-uobkh.json
+Realm name: uobkh
+Access token lifetime: 300s (5 minutes)
+SSO session idle: 1800s (30 minutes)
+SSO session max: 36000s (10 hours)
+7.2 Keycloak Clients
+Client ID Type Service
+robo Confidential ms-robo-web backend
+robo-admin Confidential (service account)ms-robo-admin backend
+robo-frontend Public mfe-robo-web browser SSO
+7.3 Keycloak Test Users
+Username Password Role
+admin Admin@123 System Administrator
+testuserUser@123 Client/User
+traderTrader@123Trading Representative
+backofficeBackOffice@123Back Office / Portfolio Manager
+staff Staff@123 Staff
+7.4 Data Directories
+data/
+├── postgres/          # PostgreSQL data volumes
+├── redis/             # Redis persistence (RDB + AOF)
+├── minio/             # MinIO S3-compatible storage
+---PAGE BREAK---
+│   └── uob-attachments/  # User attachment bucket
+└── sonarqube/         # SonarQube data, logs, extensions
+7.5 Startup & Shutdown Scripts
+Start all services:
+./start-all.sh                 # Start everything
+./start-all.sh --backend-only  # Infrastructure + backends only
+./start-all.sh --frontend-only # Frontends only (no infra)
+./start-all.sh --no-infra      # All apps, skip Docker
+Stop all services:
+./stop-all.sh                  # Stop apps only (keep Docker)
+./stop-all.sh --infra          # Also stop Docker infrastructure
+./stop-all.sh --infra-only     # Stop Docker only
+Startup sequence:
+1. Docker infrastructure (docker compose -f docker-compose.infra.yaml up -d)
+2. Wait for PostgreSQL health check
+3. Wait for Redis health check
+4. Install dependencies if node_modules missing
+5. Start 4 services in parallel with colored log output
+7.6 VS Code Workspace
+File:robo.code-workspace - opens all 4 projects in a single VS Code window.
+8. Development Guide
+8.1 Prerequisites
+Node.js >= 22.16
+Bun >= 1.0 (curl -fsSL https://bun.sh/install | bash)
+Docker & Docker Compose
+Git
+8.2 Initial Setup
+# 1. Clone the repository
+git clone <repository-url>
+cd nifi
+# 2. Start infrastructure
+docker compose -f docker-compose.infra.yaml up -d
+# 3. Set up backend services
+cd ms-robo-admin
+cp .env.example .env
+bun install
+bun run db:migrate
+bun run seed:run
+cd ../ms-robo-web
+---PAGE BREAK---
+cp .env.example .env
+bun install
+# 4. Set up frontend services
+cd ../mfe-robo-admin
+cp .env.example .env
+bun install
+cd ../mfe-robo-web
+cp .env.example .env
+bun install
+# 5. Start everything
+cd ..
+./start-all.sh
+8.3 Access Points (Local Development)
+Service URL
+Admin API http://localhost:3002
+Admin API Docshttp://localhost:3002/docs
+Client API http://localhost:3001
+Client API Docshttp://localhost:3001/docs
+Admin UI http://localhost:5173
+Client UI http://localhost:5174
+Keycloak Adminhttp://localhost:8080
+SonarQube http://localhost:9100
+PostgreSQL localhost:5433
+8.4 Common Commands
+All backend projects (ms-robo-admin, ms-robo-web):
+bun install              # Install dependencies
+bun run start:dev        # Dev server with watch
+bun run build            # Production build
+bun run test             # Unit tests
+bun run test:cov         # Coverage report
+bun run lint             # ESLint check
+bun run lint -- --fix    # Auto-fix lint issues
+bun run format           # Prettier format
+All frontend projects (mfe-robo-admin, mfe-robo-web):
+bun install              # Install dependencies
+bun run dev              # Dev server
+bun run build            # Production build (tsc + vite)
+bun run test             # Unit tests (Vitest)
+bun run test:coverage    # Coverage report
+---PAGE BREAK---
+bun run lint             # ESLint check
+bun run typecheck        # TypeScript type check
+bun run format           # Prettier format
+Database (ms-robo-admin only):
+bun run db:generate      # Generate migration from entity changes
+bun run db:migrate       # Run pending migrations
+bun run db:revert        # Revert last migration
+bun run db:sync          # Sync entities to ms-robo-web
+bun run db:sync:check    # Verify sync status
+bun run seed:run         # Seed initial data
+8.5 Git Workflow
+Conventional commits enforced by Husky + Commitlint:
+type(scope): message
+Types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert
+Important: Commits must NOT include Co-Authored-By: Claude lines - commitlint will reject them.
+Version management:
+bun run changeset        # Create a changeset describing the change
+bun run version:bump     # Consume changeset, bump version, sync to manifests
+The version:bump script automatically updates:
+package.json version
+sonar-project.properties version
+Kubernetes deployment manifests (UAT + prod)
+CHANGELOG.md
+8.6 Code Style
+Rule Value
+Quotes Single quotes
+Trailing commasAlways
+File naming kebab-case (user-sync.service.ts )
+Class namingPascalCase with suffix (LoginCommand, UserRepositoryAdapter )
+Unused vars Prefix with _
+ESLint configFlat config (eslint.config.mjs)
+8.7 Adding a New CQRS Feature
+1. Create command/query class: src/core/application/{context}/commands/{action}/{action}.command.ts
+2. Create handler: src/core/application/{context}/commands/{action}/{action}.handler.ts
+3. Create result type (optional): .../{action}/{action}.result.ts
+4. Register handler in feature module's handlers array
+5. Create controller endpoint: src/presentation/http/{context}/controllers/
+---PAGE BREAK---
+6. Create DTOs: src/presentation/http/{context}/dto/
+7. For new entities: start in ms-robo-admin, create entity → migration → sync to ms-robo-web
+9. Deployment Guide
+9.1 Container Images
+Both backends use the same Dockerfile pattern:
+Base image: Red Hat UBI8 Node.js 22 (OpenShift compliant)
+Bun: Explicitly installed for package management
+User: 1001 (non-root, OpenShift-compliant)
+Build: Multi-stage with frozen lockfile
+Both frontends use:
+Base image: Red Hat UBI8 Nginx 1.24
+Serving: Nginx with SPA routing (try_files $uri $uri/ /index.html)
+Port: 8080
+Caching: Static assets cached 1 year, HTML never cached
+9.2 Kubernetes Deployment
+All 4 projects have deployment manifests in deployment/:
+base.yaml - Base configuration template
+uat.yaml - UAT environment overrides
+prod.yaml - Production environment overrides
+Common settings:
+Replicas: 1
+Strategy: RollingUpdate
+Istio service mesh: Enabled
+Node selector: workload: compute
+Pod anti-affinity: Prefer different zones
+Resource allocation:
+Service CPU RequestCPU LimitMemory RequestMemory Limit
+ms-robo-admin200m400m256Mi512Mi
+ms-robo-web200m400m256Mi512Mi
+mfe-robo-admin100m200m128Mi512Mi
+mfe-robo-web100m200m128Mi512Mi
+9.3 Environments
+EnvironmentNamespace Domain
+UAT uobrobo-uat aws001nonprod.uobkayhian.com
+Production uobrobo-prod aws001.uobkayhian.com
+Image registry: OpenShift internal registry
+image-registry.openshift-image-registry.svc:5000/uobrobo-{env}/{service}:{version}
+---PAGE BREAK---
+9.4 Istio Configuration
+Each service has:
+VirtualService - HTTP routing rules
+Gateway - Ingress gateway configuration
+Domain-based routing per environment
+9.5 Environment Configuration
+Backend .env files are embedded in Kubernetes ConfigMaps within the deployment YAML files. Update the ConfigMap data
+section in the appropriate uat.yaml or prod.yaml to change configuration.
+Frontend environment variables are baked into the build at compile time via VITE_ prefix. Different builds are required per
+environment.
+10. E2E Testing
+10.1 Setup
+Framework: Playwright (workspace-level)
+Configuration:playwright.config.ts
+Timeout: 60 seconds per test
+Retries: 0
+Default headers: Content-Type: application/json
+10.2 Test Suites
+Suite File Base URL Purpose
+rbac-admin-api rbac-admin-api.spec.ts http://localhost:3002Admin API RBAC permission matrix
+rbac-web-api rbac-web-api.spec.ts http://localhost:3001Client API RBAC verification
+clients-api clients-api.spec.ts http://localhost:3002Client endpoint validation
+10.3 RBAC Test Matrix
+The rbac-admin-api.spec.ts (935 lines) comprehensively tests the permission matrix across 5 roles and 17 endpoint groups:
+Roles tested: client, tr (Trading Rep), pm (BackOffice), staff, admin
+Endpoint groups tested:
+User role assignment
+Portfolio operations (view, update, approve)
+Questionnaires & risk profiling
+Withdraw requests
+Model portfolios
+Funding requests
+TR-specific endpoints
+Instrument & order management
+10.4 Test Credentials
+User Password Role
+admin Admin@123 System Administrator
+---PAGE BREAK---
+testuserUser@123 Client
+traderTrader@123Trading Representative
+backofficeBackOffice@123Back Office
+staff Staff@123 Staff
+10.5 Running E2E Tests
+# Ensure all services are running
+./start-all.sh
+# Install Playwright (first time only)
+npx playwright install
+# Run all E2E tests
+npx playwright test
+# Run specific suite
+npx playwright test --project=rbac-admin-api
+npx playwright test --project=rbac-web-api
+npx playwright test --project=clients-api
+11. Appendices
+Appendix A: Full Environment Variable Reference
+ms-robo-admin
+Variable DefaultRequired Description
+NODE_ENV developmentYes Environment mode
+APP_PORT 3002 Yes API port
+API_PREFIX api YesURL prefix
+DB_HOST localhostYes PostgreSQL host
+DB_PORT 5433 Yes PostgreSQL port
+DB_USER postgresYes Database user
+DB_PASSWORD postgresYes Database password
+DB_NAME uob_portalYes Database name
+DATABASE_SYNCHRONIZE false YesTypeORM sync (never true in prod)
+DATABASE_MAX_CONNECTIONS 100 No Connection pool size
+AUTH_JWT_SECRET - Yes JWT signing key (min 32 chars)
+AUTH_JWT_TOKEN_EXPIRES_IN 1d No Access token TTL
+AUTH_REFRESH_SECRET - Yes Refresh token signing key
+AUTH_REFRESH_TOKEN_EXPIRES_IN 30d No Refresh token TTL
+---PAGE BREAK---
+LOG_LEVEL info No Log level
+LOG_PRETTY true No Pretty print logs
+DATABASE_STORAGE_MAX_SIZE 5242880 No Max file size (bytes)
+FNZ_AUTH_URL - Yes* FNZ OAuth endpoint
+FNZ_RESOURCE_URL - Yes* FNZ API base URL
+FNZ_CLIENT_ID - Yes* FNZ client ID
+FNZ_CLIENT_SECRET - Yes* FNZ client secret
+FNZ_USE_MOCK true NoUse mock trading adapter
+FNZ_ORDER_STATUS_POLL_ENABLED false No Enable order polling
+SUS8_REDSHIFT_HOST - Yes** Redshift cluster host
+SUS8_SYNC_ENABLED false No Enable auto user sync
+SUS8_SYNC_CRON 0 0 2 * * *No Sync schedule (2 AM daily)
+KEYCLOAK_ADMIN_BASE_URL - Yes Keycloak admin URL
+KEYCLOAK_ADMIN_REALM uobkh Yes Keycloak realm
+KEYCLOAK_ADMIN_CLIENT_ID robo-adminYes Keycloak service account
+KEYCLOAK_ADMIN_CLIENT_SECRET - Yes Keycloak secret
+ONBOARDING_API_BASE_URL - Yes iZeno onboarding URL
+* Required if FNZ_USE_MOCK=false ** Required if SUS8_SYNC_ENABLED=true
+ms-robo-web
+Same as ms-robo-admin minus SUS8/Keycloak Admin/Onboarding variables, plus:
+Variable Default Description
+KEYCLOAK_OIDC_BASE_URL - Keycloak server URL
+KEYCLOAK_OIDC_REALM uobkh OIDC realm
+KEYCLOAK_OIDC_CLIENT_ID robo-web-confidentialOIDC client
+KEYCLOAK_OIDC_CLIENT_SECRET - OIDC client secret
+KEYCLOAK_OIDC_REDIRECT_URI - SSO callback URL
+mfe-robo-admin
+Variable Default Description
+VITE_API_BASE_URL http://localhost:3002Admin API base URL
+mfe-robo-web
+Variable Default Description
+VITE_API_BASE_URL http://localhost:3001Client API base URL
+---PAGE BREAK---
+VITE_KEYCLOAK_URL - Keycloak server URL
+VITE_KEYCLOAK_REALM uobkh Keycloak realm
+VITE_KEYCLOAK_CLIENT_ID robo-web-public Public OIDC client
+Appendix B: API Endpoint Catalog
+ms-robo-admin (Port 3002) - /api
+# Authentication
+POST   /v1/auth/login
+POST   /v1/auth/refresh
+POST   /v1/auth/logout
+GET    /v1/auth/me
+# Users
+GET    /v1/users
+GET    /v1/users/:id
+POST   /v1/users
+PATCH  /v1/users/:id
+DELETE /v1/users/:id
+# Clients
+GET    /v1/clients
+GET    /v1/clients/:id
+POST   /v1/clients
+PATCH  /v1/clients/:id
+# Account Groups
+GET    /v1/account-groups
+GET    /v1/account-groups/:id
+POST   /v1/account-groups
+PATCH  /v1/account-groups/:id
+# Portfolios
+GET    /v1/portfolios
+GET    /v1/portfolios/:id
+PUT    /v1/portfolios/:id
+PATCH  /v1/portfolios/:id/approve
+# Portfolio Templates
+GET    /v1/portfolio-templates
+GET    /v1/portfolio-templates/:id
+# Portfolio Requests
+GET    /v1/portfolio-requests
+GET    /v1/portfolio-requests/:id
+POST   /v1/portfolio-requests
+PUT    /v1/portfolio-requests/:id/approve
+PUT    /v1/portfolio-requests/:id/reject
+GET    /v1/portfolio-requests/pending-approvals
+# Questionnaires
+GET    /v1/questionnaires
+GET    /v1/questionnaires/:id
+---PAGE BREAK---
+POST   /v1/questionnaires
+GET    /v1/client-risk-profiles
+PUT    /v1/client-risk-profiles/:id
+# Funding Requests
+GET    /v1/funding-requests
+GET    /v1/funding-requests/:id
+POST   /v1/funding-requests
+PUT    /v1/funding-requests/:id/approve
+GET    /v1/funding-requests/pending-approvals
+# Withdraw Requests
+GET    /v1/withdraw-requests
+GET    /v1/withdraw-requests/:id
+POST   /v1/withdraw-requests
+PUT    /v1/withdraw-requests/:id/approve
+GET    /v1/withdraw-requests/pending-approvals
+# Trading Representative
+GET    /v1/tr/accounts
+POST   /v1/tr/risk-profile-requests
+POST   /v1/tr/strategy-change-requests
+# Orders
+GET    /v1/orders
+POST   /v1/orders
+GET    /v1/admin/orders
+GET    /v1/admin/holdings
+GET    /v1/admin/valuations
+# Instruments
+GET    /v1/instruments
+GET    /v1/instruments/:id
+# Files
+POST   /v1/files/upload
+GET    /v1/files/:id
+# Roles
+GET    /v1/roles
+POST   /v1/roles
+PATCH  /v1/roles/:id
+# Health
+GET    /health
+ms-robo-web (Port 3001) - /api
+# Authentication
+POST   /v1/auth/login
+POST   /v1/auth/refresh
+POST   /v1/auth/logout
+POST   /v1/auth/sso/callback
+POST   /v1/auth/sso/logout
+GET    /v1/auth/me
+---PAGE BREAK---
+# Accounts
+GET    /v1/accounts
+GET    /v1/accounts/:id
+GET    /v1/accounts/:id/valuation-history
+PUT    /v1/accounts/:id/bank-info
+# Portfolios
+GET    /v1/portfolios
+GET    /v1/portfolios/:id
+PUT    /v1/portfolios/:id/strategy
+# Portfolio Requests
+POST   /v1/portfolio-requests
+GET    /v1/portfolio-requests
+PUT    /v1/portfolio-requests/:id/confirm
+# Questionnaires
+GET    /v1/questions
+POST   /v1/submissions
+GET    /v1/submissions/:id
+# Withdraw Requests
+POST   /v1/withdraw-requests
+GET    /v1/withdraw-requests
+# Funding Requests
+POST   /v1/funding-requests
+GET    /v1/funding-requests
+# Orders
+POST   /v1/orders
+GET    /v1/orders/:id/status
+# Trading Representative
+POST   /v1/tr/risk-profile-requests
+POST   /v1/tr/strategy-change-requests
+GET    /v1/tr/accounts
+# Clients
+GET    /v1/clients
+# Files
+POST   /v1/files/upload
+GET    /v1/files/:id
+# Health
+GET    /health
+Appendix C: Database Entity Relationship Summary
+User ──< Session
+User ──< RolePermission >── Role
+Client ──< ClientAccount >── Account
+Account ──< AccountGroup
+Account ──< AccountHolding
+---PAGE BREAK---
+Account ──< AccountMovement
+Account ──< AccountBalance
+Account ──< Portfolio
+Portfolio ──< PortfolioDetail
+Portfolio ── Goal
+Portfolio ──? QuestionSubmission (nullable FK)
+QuestionSubmission ──< QuestionAnswer >── Question
+Question ──< QuestionCondition
+Account ──< AccountRequest (funding/withdraw/portfolio)
+AccountRequest ──? FileAttachment
+Company ──< Branch
+Branch ──< Agent
+Agent ──< TrCode
+TrCode ──< TrCodeAccount >── Account
+TrCode ──< TrCodeClient >── Client
+Instrument ──< Price
+Currency ──< CurrencyRate
+ImportBatch ──< ImportBatchDetail
+Appendix D: Keycloak Configuration Summary
+Setting Value
+Realm uobkh
+Protocol OpenID Connect
+Access token lifetime300s (5 minutes)
+SSO session idle1800s (30 minutes)
+SSO session max36000s (10 hours)
+Default scopes profile, email, roles, web-origins, acr
+Clients:
+Client ID Type Description Redirect URIs
+robo Confidential ms-robo-web backendN/A (service-to-
+service)
+robo-adminConfidential (service
+account)ms-robo-admin backendN/A
+robo-frontend  / robo-web-
+publicPublicmfe-robo-web browser
+SSOhttp://localhost:*
+Admin Console:http://localhost:8080 (user: admin, password: admin)
+End of Handover Documentation
+---PAGE BREAK---

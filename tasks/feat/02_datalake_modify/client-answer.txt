@@ -1,0 +1,63 @@
+1. Sync direction: One-way only (Redshift → Postgres)
+ 
+We will only READ from the SUS8 datalake, never write back. The Robo platform is a consumer of datalake data, not a producer. This eliminates the entire class of two-way merge conflicts. The Redshift connection uses a read-only credential.
+ 
+=> Yes
+ 
+
+
+ 
+2. Account closure cascade: When `acctstat = C` (Closed) in datalake, deactivate the User, Client, and Account in Robo
+ 
+Today the sync ignores acctstat, so closed accounts in the datalake still appear active in Robo. We recommend cascading the closure to all three entities so the platform's status matches the source of truth.
+ 
+=> No
+
+If no, what should happen instead? (e.g., only deactivate the Account but keep the User active for read-only login)
+ 
+
+
+ 
+3. Update policy: Selective field update only (never overwrite admin-edited fields)
+ 
+For users that already exist in Robo, the sync will only update a whitelist of fields (phone, address, name, email, etc.). It will never touch admin-managed fields like role, company, password, or Keycloak subject ID.
+ 
+Default protected list (NEVER updated by sync):
+roleId
+companyId
+password
+keycloakSubjectId
+ 
+=> No, no any update in datalake
+If no, please tell us which fields you want sync to overwrite (or "all").
+ 
+
+
+ 
+4. Joint holders: Create one Client + ClientAccount per holder, but only ONE User account (primary holder only can log in)
+ 
+Each row in vw_robo_acct can carry up to 3 holders (primary + 2 joint). We will create:
+One Client record per holder (3 if all present)
+One ClientAccount link per holder, with priority=1 for primary, 2/3 for joints
+Only the primary holder gets a User (can authenticate / log in)
+ 
+Joint holders are visible in the system but cannot log in independently.
+ 
+=> No, the total number is not fix too.
+If no, should joint holders also get User accounts?
+ 
+
+
+ 
+5. Per-record error handling: Continue processing on per-row failures (no batch rollback)
+ 
+If row 42 fails validation or hits a conflict, the sync logs the error to ImportBatchDetail and continues with row 43. The batch finishes with success/error counts so the admin can see exactly what failed.
+ 
+The alternative — rollback the entire batch on any single error — was considered but rejected: with 1,282+ rows per sync, one bad row would block all the good ones.
+ 
+=> Yes
+
+However, the error save in db and show in admin console
+
+
+// For nice to have q&a question, follow our recommendation.

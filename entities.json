@@ -1,0 +1,15 @@
+{
+  "people": [],
+  "projects": [
+    "Client",
+    "Portfolio",
+    "Keycloak",
+    "Trading",
+    "Admin",
+    "Account",
+    "Role",
+    "User",
+    "Medium",
+    "Funding"
+  ]
+}

@@ -1,0 +1,3 @@
+"acctno","mrktcd","prodcd","instrument_name","instrument_class_code","instrument_type","totcdsqt","shrpoolid","acctgrpcd","ctrparty","currency_code","closeprice","isin","ticker_code","date"
+"0498002",ASX,N150,"NAT'L AUSTRALIA BANK, NAB",Z,EQUITY,2881.00000,CSTDY,IROBO,BNPA,AUD,41.8000000,AU000000NAB4,,2026-03-11
+"0498002",ASX,W194,"WESTPAC BANKING CORPN, WBC",Z,EQUITY,2806.00000,CSTDY,IROBO,BNPA,AUD,39.8500000,AU000000WBC1,,2026-03-11
